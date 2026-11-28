@@ -605,25 +605,64 @@ export async function getQuotes() {
   return rows.map(quoteFromRow);
 }
 
-export async function saveQuotes(quotes: QuoteRequest[]) {
+/**
+ * Stores one new inquiry. Existing inquiries are never touched, so a failed or
+ * concurrent submission cannot delete other customers' requests.
+ */
+export async function addQuote(quote: QuoteRequest) {
+  const row = quoteToRow(quote);
   if (hasDatabaseUrl()) {
-    await dbQuery("delete from public.quotes");
-    for (const quote of quotes) {
-      const row = quoteToRow(quote);
-      await dbQuery(
-        "insert into public.quotes (id, status, created_at, customer, lines, sales_note) values ($1, $2, $3, $4, $5, $6)",
-        [row.id, row.status, row.created_at, JSON.stringify(row.customer), JSON.stringify(row.lines), row.sales_note]
-      );
-    }
+    await dbQuery(
+      "insert into public.quotes (id, status, created_at, customer, lines, sales_note) values ($1, $2, $3, $4, $5, $6)",
+      [row.id, row.status, row.created_at, JSON.stringify(row.customer), JSON.stringify(row.lines), row.sales_note]
+    );
     return;
   }
   if (!requireWritableSupabase()) {
-    await writeJson(quotesFile, quotes);
+    await writeJson(quotesFile, [quote, ...(await readJson<QuoteRequest[]>(quotesFile))]);
     return;
   }
-  await supabaseRest("quotes", { method: "DELETE", query: "?id=not.is.null" });
-  if (quotes.length > 0) {
-    await supabaseRest("quotes", { method: "POST", body: quotes.map(quoteToRow), prefer: "return=representation" });
+  await supabaseRest("quotes", { method: "POST", body: [row], prefer: "return=minimal" });
+}
+
+/**
+ * Updates only the status and sales note of existing inquiries, matched by id.
+ * Customer details and product lines cannot be changed here and no inquiry is
+ * ever deleted, so an admin page holding an out-of-date list cannot remove
+ * inquiries that arrived after it was opened.
+ */
+export async function updateQuoteProgress(updates: Array<Pick<QuoteRequest, "id" | "status" | "salesNote">>) {
+  if (updates.length === 0) return;
+  if (hasDatabaseUrl()) {
+    await dbTransaction(async (query) => {
+      for (const update of updates) {
+        await query(
+          "update public.quotes set status = $2, sales_note = $3, updated_at = now() where id = $1 and (status is distinct from $2 or sales_note is distinct from $3)",
+          [update.id, update.status, update.salesNote]
+        );
+      }
+    });
+    return;
+  }
+  if (!requireWritableSupabase()) {
+    const byId = new Map(updates.map((update) => [update.id, update]));
+    const existing = await readJson<QuoteRequest[]>(quotesFile);
+    await writeJson(quotesFile, existing.map((quote) => {
+      const update = byId.get(quote.id);
+      return update ? { ...quote, status: update.status, salesNote: update.salesNote } : quote;
+    }));
+    return;
+  }
+  const current = new Map((await getQuotes()).map((quote) => [quote.id, quote]));
+  for (const update of updates) {
+    const quote = current.get(update.id);
+    if (!quote || (quote.status === update.status && quote.salesNote === update.salesNote)) continue;
+    await supabaseRest("quotes", {
+      method: "PATCH",
+      query: `?id=eq.${encodeURIComponent(update.id)}`,
+      body: { status: update.status, sales_note: update.salesNote },
+      prefer: "return=minimal"
+    });
   }
 }
 

@@ -1,7 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/adminAuth";
+import { adminDenied } from "@/lib/adminAuth";
 import { getSupabaseConfig, uploadToSupabaseStorage } from "@/lib/supabase";
 
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -22,7 +22,8 @@ function cleanFolder(value: FormDataEntryValue | null) {
 }
 
 export async function POST(request: Request) {
-  await requireAdmin();
+  const denied = await adminDenied();
+  if (denied) return denied;
   const formData = await request.formData();
   const file = formData.get("file");
   const folder = cleanFolder(formData.get("folder"));

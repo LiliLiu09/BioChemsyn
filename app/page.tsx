@@ -7,7 +7,8 @@ import { getProducts, getPublishedNewsArticles, getSiteContent } from "@/lib/cms
 import { GlobalSearchForm } from "@/components/GlobalSearchForm";
 import { isArticleAvailable, isProductAvailable, localizeArticle, localizeProduct, localizeSiteContent } from "@/lib/content-locale";
 import { getLocale } from "@/lib/locale-server";
-import { translate } from "@/lib/i18n";
+import { localizePath, translate } from "@/lib/i18n";
+import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { categoryForProduct } from "@/lib/catalog-seo";
 
 export const dynamic = "force-dynamic";
@@ -27,22 +28,47 @@ export default async function HomePage() {
     .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
     .slice(0, 3);
 
+  const homeUrl = absoluteUrl(localizePath("/", locale));
+  // Only facts already on the site: names, address-free contact email and the existing logo file.
+  const siteSchema = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${homeUrl}#organization`,
+        name: site.companyName || site.brandName,
+        url: homeUrl,
+        logo: absoluteUrl("/kasons-logo.jpg"),
+        ...(site.contactEmail ? { email: site.contactEmail } : {})
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${homeUrl}#website`,
+        name: site.brandName,
+        url: homeUrl,
+        inLanguage: locale === "en" ? "en" : "zh-CN",
+        publisher: { "@id": `${homeUrl}#organization` }
+      }
+    ]
+  };
+
   return (
     <div className="shell">
       <Header site={site} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteSchema) }} />
       <section className="home-scroll-banner" aria-label={t("首页轮播展示", "KASONS highlights")}>
         <div className="home-scroll-track">
           <Link className="home-scroll-slide image-slide" href="/products">
-            <img className="home-carousel-image" src="/carousel-full-flow.png?v=5" alt={t("科研试剂、标准品与化学品检索", "Search research reagents, reference standards and chemicals")} />
+            <img className="home-carousel-image" src="/carousel-full-flow.webp?v=6" width={1875} height={492} fetchPriority="high" decoding="async" alt={t("科研试剂、标准品与化学品检索", "Search research reagents, reference standards and chemicals")} />
           </Link>
           <Link className="home-scroll-slide image-slide" href="/products">
-            <img className="home-carousel-image" src={locale === "en" ? "/carousel-en-brand.png?v=1" : "/carousel-full-brand.png?v=5"} alt={t("KASONS 凯森斯生物 糖究未来 合成无限", "KASONS — exploring glycochemistry, advancing synthesis")} />
+            <img className="home-carousel-image" src={locale === "en" ? "/carousel-en-brand.webp?v=2" : "/carousel-full-brand.webp?v=6"} width={1875} height={492} decoding="async" alt={t("KASONS 凯森斯生物 糖究未来 合成无限", "KASONS — exploring glycochemistry, advancing synthesis")} />
           </Link>
           <Link className="home-scroll-slide image-slide" href="/cart">
-            <img className="home-carousel-image" src={locale === "en" ? "/carousel-en-search.png?v=1" : "/carousel-full-search.png?v=5"} alt={t("KASONS 询价流程", "KASONS enquiry process")} />
+            <img className="home-carousel-image" src={locale === "en" ? "/carousel-en-search.webp?v=2" : "/carousel-full-search.webp?v=6"} width={1875} height={492} decoding="async" alt={t("KASONS 询价流程", "KASONS enquiry process")} />
           </Link>
           <Link className="home-scroll-slide image-slide" href="/cart">
-            <img className="home-carousel-image" src="/carousel-full-lab.png?v=5" alt={t("科研试剂、标准品与化学品产品库", "Research reagents, reference standards and chemicals catalogue")} />
+            <img className="home-carousel-image" src="/carousel-full-lab.webp?v=6" width={1877} height={492} decoding="async" alt={t("科研试剂、标准品与化学品产品库", "Research reagents, reference standards and chemicals catalogue")} />
           </Link>
         </div>
         <div className="home-scroll-dots" aria-hidden="true">
@@ -53,6 +79,10 @@ export default async function HomePage() {
         </div>
       </section>
       <main className="main home-main">
+        <section className="home-intro">
+          <h1>{site.heroTitle}</h1>
+          {site.heroDescription && <p>{site.heroDescription}</p>}
+        </section>
         <div className="home-shell-layout">
           <aside className="home-category-rail" aria-label={t("首页产品分类", "Product categories")}>
             <div className="home-category-title">

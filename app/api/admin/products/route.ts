@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/adminAuth";
+import { adminDenied } from "@/lib/adminAuth";
 import { getProducts, saveProducts } from "@/lib/cms";
 import type { Product } from "@/lib/types";
 import { isEnglishContent } from "@/lib/content-locale";
@@ -51,13 +51,15 @@ function normalizeProduct(product: Product, fallbackId: string): Product {
 }
 
 export async function GET() {
-  await requireAdmin();
+  const denied = await adminDenied();
+  if (denied) return denied;
   const products = await getProducts({ includeInactive: true });
   return NextResponse.json({ products });
 }
 
 export async function PUT(request: Request) {
-  await requireAdmin();
+  const denied = await adminDenied();
+  if (denied) return denied;
   const body = (await request.json()) as { products?: Product[]; merge?: boolean };
   if (body.merge === true && (!body.products?.length || body.products.some((product) => !product.id))) {
     return NextResponse.json({ error: "A product ID is required for a partial update." }, { status: 400 });

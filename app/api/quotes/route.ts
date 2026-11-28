@@ -1,48 +1,41 @@
 import { NextResponse } from "next/server";
-import { getProducts, getQuotes, saveQuotes } from "@/lib/cms";
+import { addQuote, getProducts } from "@/lib/cms";
 import { sendQuoteNotification } from "@/lib/email";
-import type { QuoteCustomer, QuoteLine, QuoteRequest } from "@/lib/types";
+import type { QuoteLine, QuoteRequest } from "@/lib/types";
 import { translate } from "@/lib/i18n";
+import { newQuoteId, normalizeIncomingLines, validateQuoteCustomer } from "@/lib/quote-input";
+import { clientAddress, rateLimit } from "@/lib/rate-limit";
 
-type IncomingLine = {
-  id?: string;
-  qty?: number;
-};
-
-function clean(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function isEmail(value: string) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
+const submissionsPerWindow = 5;
+const submissionWindowMs = 10 * 60 * 1000;
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as { customer?: Partial<QuoteCustomer>; lines?: IncomingLine[]; locale?: string };
-  const locale = body.locale === "en" ? "en" : "zh";
+  const body = (await request.json().catch(() => null)) as { customer?: Record<string, unknown>; lines?: unknown; locale?: string } | null;
+  const locale = body?.locale === "en" ? "en" : "zh";
   const t = (zh: string, en: string) => translate(locale, zh, en);
-  const customer: QuoteCustomer = {
-    name: clean(body.customer?.name),
-    company: clean(body.customer?.company),
-    phone: clean(body.customer?.phone),
-    email: clean(body.customer?.email),
-    region: clean(body.customer?.region),
-    remark: clean(body.customer?.remark)
-  };
 
-  const errors: Record<string, string> = {};
-  if (!customer.name) errors.name = t("请填写联系人姓名", "Enter a contact name");
-  if (!customer.company) errors.company = t("请填写公司名称", "Enter a company name");
-  if (!customer.phone) errors.phone = t("请填写联系电话", "Enter a phone number");
-  if (!customer.email || !isEmail(customer.email)) errors.email = t("请填写有效邮箱", "Enter a valid email address");
-  if (!Array.isArray(body.lines) || body.lines.length === 0) errors.lines = t("请先添加需要询价的产品", "Add products before requesting a quotation");
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ errors: { form: t("提交内容无效，请刷新页面后重试", "The request was not valid. Refresh the page and try again.") } }, { status: 400 });
+  }
+
+  const limited = rateLimit(`quote:${clientAddress(request)}`, submissionsPerWindow, submissionWindowMs);
+  if (!limited.ok) {
+    return NextResponse.json(
+      { errors: { form: t("提交过于频繁，请稍后再试，或直接通过电话或邮件联系我们。", "Too many requests. Please try again later, or contact us by phone or email.") } },
+      { status: 429, headers: { "Retry-After": String(limited.retryAfterSeconds) } }
+    );
+  }
+
+  const { customer, errors } = validateQuoteCustomer(body.customer, t);
+  const incomingLines = normalizeIncomingLines(body.lines);
+  if (incomingLines.length === 0) errors.lines = t("请先添加需要询价的产品", "Add products before requesting a quotation");
 
   if (Object.keys(errors).length > 0) {
     return NextResponse.json({ errors }, { status: 400 });
   }
 
   const products = await getProducts();
-  const lines: QuoteLine[] = (body.lines || [])
+  const lines: QuoteLine[] = incomingLines
     .map((line) => {
       const product = products.find((item) => item.id === line.id);
       if (!product) return null;
@@ -53,7 +46,7 @@ export async function POST(request: Request) {
         nameEn: product.nameEn,
         cas: product.cas,
         packageSize: product.packageSize,
-        qty: Math.max(1, Number(line.qty || 1))
+        qty: line.qty
       };
     })
     .filter((line): line is QuoteLine => Boolean(line));
@@ -63,7 +56,7 @@ export async function POST(request: Request) {
   }
 
   const quote: QuoteRequest = {
-    id: `Q${Date.now()}`,
+    id: newQuoteId(),
     status: "待处理",
     createdAt: new Date().toISOString(),
     customer,
@@ -71,10 +64,17 @@ export async function POST(request: Request) {
     salesNote: ""
   };
 
-  const quotes = await getQuotes();
-  await saveQuotes([quote, ...quotes]);
+  // Only this inquiry is written; existing inquiries are never rewritten or deleted.
+  await addQuote(quote);
 
-  const email = await sendQuoteNotification(quote);
+  // The inquiry is already saved. A mail provider problem must not turn into an
+  // error for the customer (who would then submit the same inquiry again).
+  const email = await sendQuoteNotification(quote).catch((error: unknown) => ({
+    ok: false as const,
+    error: error instanceof Error ? error.message : "Email notification failed"
+  }));
+  if (!email.ok) console.error(`Quote ${quote.id} saved, but the notification email failed: ${email.error}`);
 
-  return NextResponse.json({ ok: true, quote, email });
+  // Return only what the form needs; provider error text stays in the server log.
+  return NextResponse.json({ ok: true, quote: { id: quote.id } });
 }

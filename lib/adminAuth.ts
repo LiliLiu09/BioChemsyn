@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 
 import { supabaseRest } from "@/lib/supabase";
 
@@ -74,6 +75,17 @@ export async function requireAdmin() {
   if (!(await isAdminAuthed())) {
     throw new Error("Unauthorized");
   }
+}
+
+/**
+ * For API route handlers: returns a 401 response when the visitor is not a
+ * signed-in administrator, or null when the request may continue. Use it as
+ * `const denied = await adminDenied(); if (denied) return denied;` so that
+ * unauthenticated calls get a clean 401 instead of a 500 server error.
+ */
+export async function adminDenied() {
+  if (await isAdminAuthed()) return null;
+  return NextResponse.json({ message: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function currentAdminSessionToken() {

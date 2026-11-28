@@ -13,9 +13,14 @@ export function getPool() {
     throw new Error("DATABASE_URL is not configured.");
   }
 
+  // Set DATABASE_CA_CERT (the provider's CA certificate in PEM format; "\n" is accepted
+  // for line breaks) to verify the database server's identity. Without it the connection
+  // is still encrypted but the certificate is not checked, as before.
+  const caCertificate = process.env.DATABASE_CA_CERT?.trim().replace(/\\n/g, "\n");
+
   globalForPg.chemB2BPgPool ??= new pg.Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    ssl: caCertificate ? { ca: caCertificate, rejectUnauthorized: true } : { rejectUnauthorized: false },
     max: 3
   });
 

@@ -59,6 +59,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 DATABASE_URL=
+DATABASE_CA_CERT=
 SALES_EMAIL=support@biochemsyn.com
 RESEND_API_KEY=
 MAIL_FROM="KASONS Biochemicals <support@biochemsyn.com>"
@@ -298,6 +299,22 @@ Before committing, confirm that `.env.local`, secrets, temporary spreadsheets, e
 - Footer category links use canonical category pages where available. Product pages link to published products in the same category. Articles show related product links only when a product name or CAS number is present in the article.
 - Run `npm run test:seo` for isolated indexing regressions and `npx tsc --noEmit --incremental false` for type checking. These checks do not build or start the website. After an authorized deployment, use `npm run seo:check -- https://biochemsyn.com` for HTTP checks and Search Console's live URL test for selected pages.
 - Search Console reports are delayed. Redirects, canonical alternatives and intentionally excluded inquiry-cart pages are not targets for 100% index coverage. Live-test a current URL and inspect its Google-selected canonical before deciding whether a historical warning still needs work.
+
+### Inquiry storage and protection against abuse
+
+- A new inquiry is **inserted on its own** (`addQuote`); existing inquiries are never rewritten or deleted when someone submits the form. The admin page saves only each inquiry's **status and sales note**, matched by inquiry number (`updateQuoteProgress`), so an admin page that has been open for a while cannot remove newer inquiries. Do not reintroduce a "delete everything and re-insert" save.
+- `POST /api/quotes` allows 5 submissions per visitor address per 10 minutes, limits field lengths, and keeps quantities to whole numbers from 1 to 100000. `POST /api/admin/login` allows 10 attempts per address (and 30 per account) per 15 minutes. These counters live in the memory of one Node.js process, which matches the single-service Lightsail setup. Behind Nginx, make sure it forwards the real address (`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+- Admin API routes answer **401** when the visitor is not signed in (they used to fail with a 500 error).
+- Optional: set `DATABASE_CA_CERT` (the database provider's CA certificate, PEM) so the direct Postgres connection verifies the server certificate. Leave it empty to keep the previous behaviour.
+- Run `supabase/quotes-lockdown-migration.sql` once in the Supabase SQL editor to remove the public API roles' table privileges on `quotes` (the website uses the service role and is unaffected).
+- `npm run test:quotes` checks the inquiry validation, rate limits, admin sign-in checks and the no-bulk-delete rule without starting the site.
+
+### Homepage content and images
+
+- The homepage heading (`<h1>`) and intro paragraph come from **Homepage title** and **Homepage description** in Admin → Site content, in both languages. Organization and WebSite structured data use the company name, logo and contact email from the same settings.
+- Carousel images are WebP files (`public/carousel-*.webp`, about 50-110 KB each instead of 1 MB or more). Keep new banners at 1875 × 492 and export them as WebP (quality about 85); change the `?v=` number in `app/page.tsx` when an image is replaced. The old `.png` files are no longer used by the site and can be deleted.
+- `/product-default-kasons.png` (the placeholder stored in existing product records) permanently redirects to the 37 KB `product-default-kasons.webp`.
+- `next.config.ts` adds basic security headers and a one-day browser cache for images in `public`.
 
 ### Bilingual product editing
 

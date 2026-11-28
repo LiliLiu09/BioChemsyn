@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/adminAuth";
+import { adminDenied } from "@/lib/adminAuth";
 import { getNewsArticles, saveNewsArticles } from "@/lib/cms";
 import type { NewsArticle } from "@/lib/types";
 import { isEnglishContent } from "@/lib/content-locale";
@@ -36,13 +36,15 @@ function normalizeArticle(article: NewsArticle): NewsArticle {
 }
 
 export async function GET() {
-  await requireAdmin();
+  const denied = await adminDenied();
+  if (denied) return denied;
   const news = await getNewsArticles();
   return NextResponse.json({ news });
 }
 
 export async function PUT(request: Request) {
-  await requireAdmin();
+  const denied = await adminDenied();
+  if (denied) return denied;
   const body = (await request.json()) as { news?: NewsArticle[] };
   const news = (body.news || []).map(normalizeArticle);
   if (news.some((article) => article.translations?.en?.published === true && (!isEnglishContent(article.translations.en.title) || !isEnglishContent(article.translations.en.content)))) {
