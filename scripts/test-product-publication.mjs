@@ -132,7 +132,7 @@ test('incomplete editor publishes neither version and can still save both column
 test('API saves both language fields in one call and rejects an incomplete English publication before writing', async () => {
   const writes = [];
   const { PUT } = testLoader({
-    '@/lib/adminAuth': { requireAdmin: async () => {} },
+    '@/lib/adminAuth': { requireAdmin: async () => {}, adminDenied: async () => null },
     '@/lib/cms': { saveProducts: async (...args) => { writes.push(args); } },
     'next/cache': { revalidatePath() {} }
   })('app/api/admin/products/route.ts');
