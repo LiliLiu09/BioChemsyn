@@ -9,7 +9,7 @@ const { contentTimestamp, sameContent, stampContent } = load('lib/content-update
 const { sitemapEntries } = load('lib/sitemap-entries.ts');
 const { pageMetadata, canonicalOrigin } = load('lib/seo.ts');
 const { legacyDestination } = load('lib/legacy-links.ts');
-const { mentionedProducts, relatedProducts, productSearchDescription } = load('lib/product-discovery.ts');
+const { mentionedProducts, relatedProducts, productSearchDescription, productFactsSummary, hasProductCopy } = load('lib/product-discovery.ts');
 const { localizeProduct } = load('lib/content-locale.ts');
 
 function product(overrides = {}) {
@@ -138,6 +138,20 @@ test('related links exclude drafts, duplicate CAS, unrelated categories and unav
   assert.match(description, /specific pentose/);
   assert.match(description, /58-86-6/);
   assert.doesNotMatch(description, /<p>/);
+});
+
+test('products without real copy get a unique factual description instead of generic text', () => {
+  const bare = product({ details: '', formula: 'C5H10O5', molecularWeight: '150.13', synonyms: 'Xylose', catalogNo: 'MY00001', category: 'Monosaccharides' });
+  assert.equal(hasProductCopy(bare), false);
+  assert.equal(hasProductCopy(product({ details: 'Please contact us for product details and specifications.' })), false);
+  const en = productSearchDescription(bare, 'en', 'D-Xylose');
+  assert.match(en, /D-Xylose \(CAS 58-86-6\)/);
+  assert.match(en, /C5H10O5/);
+  assert.match(en, /MY00001/);
+  assert.doesNotMatch(en, /Please contact us/);
+  assert.match(productFactsSummary(bare, 'zh', 'D-木糖'), /分子式：C5H10O5/);
+  const sparse = productSearchDescription(product({ details: '', formula: '', molecularWeight: 'Available on request', synonyms: '' }), 'en', 'D-Xylose');
+  assert.doesNotMatch(sparse, /on request|Molecular formula/);
 });
 
 test('CMS SQL uses no-op guarded upserts instead of resetting every article revision', async () => {

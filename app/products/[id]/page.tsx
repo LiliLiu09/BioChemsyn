@@ -12,7 +12,7 @@ import { localizePath, translate } from "@/lib/i18n";
 import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/seo";
 import { categoryForProduct, priorityProducts } from "@/lib/catalog-seo";
 import { promotedProducts } from "@/lib/promoted-products";
-import { productSearchDescription, relatedProducts } from "@/lib/product-discovery";
+import { hasProductCopy, productFactsSummary, productSearchDescription, relatedProducts } from "@/lib/product-discovery";
 import { RelatedProductLinks } from "@/components/RelatedProductLinks";
 
 export const dynamic = "force-dynamic";
@@ -188,6 +188,12 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
             <h2>Request specifications and a quotation</h2>
             <p>Quote catalog number <strong>{product.catalogNo || product.sku}</strong>{product.cas ? ` and CAS ${product.cas}` : ""}, the quantity required and your documentation needs. Confirm purity, pack size, lead time and any handling requirements with our sales team.</p>
             <p><a href="mailto:inquiry@biochemsyn.com">inquiry@biochemsyn.com</a> · <Link href="/contact">Contact KASONS</Link></p>
+          </section>
+        )}
+        {!priority && !hasProductCopy(product) && (
+          <section className="seo-copy">
+            <h2>{t("产品概览", "Product overview")}</h2>
+            <p>{productFactsSummary(product, locale, productName)}</p>
           </section>
         )}
         <section className="product-tabs">
