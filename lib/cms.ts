@@ -5,6 +5,7 @@ import { dbQuery, dbTransaction, hasDatabaseUrl } from "./db";
 import { getSupabaseConfig, supabaseRest } from "./supabase";
 import type { InfoArticle, NewsArticle, Product, QuoteRequest, SiteContent } from "./types";
 import { contentTimestamp, sameContent, stampContent } from "./content-updates";
+import { normalizeProductPriority } from "./product-priority";
 
 const dataDir = path.join(process.cwd(), "data");
 const productsFile = path.join(dataDir, "products.json");
@@ -14,6 +15,7 @@ const newsFile = path.join(dataDir, "news.json");
 const infoFile = path.join(dataDir, "info.json");
 
 type ProductRow = {
+  priority?: number | null;
   updated_at?: string | Date | null;
   id: string;
   status?: "draft" | "published";
@@ -91,6 +93,7 @@ function productFromRow(row: ProductRow): Product {
   const deletedAt = row.deleted_at ? new Date(row.deleted_at).toISOString() : "";
   return {
     updatedAt: contentTimestamp(row.updated_at),
+    priority: normalizeProductPriority(row.priority),
     id: row.id,
     status: row.status === "draft" ? "draft" : "published",
     deletedAt,
@@ -121,6 +124,7 @@ function productFromRow(row: ProductRow): Product {
 
 function productToRow(product: Product): ProductRow {
   return {
+    priority: normalizeProductPriority(product.priority),
     id: product.id,
     status: product.status === "draft" ? "draft" : "published",
     deleted_at: product.deletedAt || null,
@@ -252,7 +256,7 @@ const cacheTags = {
 } as const;
 
 const productListColumns = `
-  id, updated_at, status, deleted_at, sku, catalog_no, cas, name_cn, name_en, synonyms,
+  id, priority, updated_at, status, deleted_at, sku, catalog_no, cas, name_cn, name_en, synonyms,
   category, brand, formula, molecular_weight, purity, stock, package_size,
   price, lead_time, image, ''::text as details, ''::text as reference_text,
   ''::text as certificate, scale_note, tags,
@@ -355,7 +359,7 @@ async function loadProducts(includeInactive: boolean) {
 
 const getCachedPublishedProducts = unstable_cache(
   () => loadProducts(false),
-  ["cms-published-products", "revision-dates-v1"],
+  ["cms-published-products", "display-priority-v1"],
   { revalidate: CACHE_SECONDS, tags: [cacheTags.products] }
 );
 
@@ -417,8 +421,8 @@ export async function saveProducts(products: Product[], options: { merge?: boole
           `insert into public.products as stored (
             id, status, deleted_at, sku, catalog_no, cas, name_cn, name_en, synonyms, category, brand, formula,
             molecular_weight, purity, stock, package_size, price, lead_time, image,
-            details, reference_text, certificate, scale_note, tags, translations
-          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::jsonb)
+            details, reference_text, certificate, scale_note, tags, translations, priority
+          ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25::jsonb, $26)
           on conflict (id) do update set
             status = excluded.status,
             deleted_at = excluded.deleted_at,
@@ -444,6 +448,7 @@ export async function saveProducts(products: Product[], options: { merge?: boole
             scale_note = excluded.scale_note,
             tags = excluded.tags,
             translations = excluded.translations,
+            priority = excluded.priority,
             updated_at = now()
           where (to_jsonb(stored) - 'created_at' - 'updated_at')
             is distinct from (to_jsonb(excluded) - 'created_at' - 'updated_at')`,
@@ -472,7 +477,8 @@ export async function saveProducts(products: Product[], options: { merge?: boole
             row.certificate,
             row.scale_note,
             row.tags,
-            JSON.stringify(row.translations || {})
+            JSON.stringify(row.translations || {}),
+            row.priority
           ]
         );
       }

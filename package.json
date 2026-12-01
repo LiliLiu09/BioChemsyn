@@ -12,6 +12,8 @@
     "test:products": "node --test scripts/test-product-publication.mjs",
     "test:articles": "node --test scripts/test-admin-article-search.mjs",
     "test:quotes": "node --test scripts/test-quote-safety.mjs",
+    "test:priority": "node --test scripts/test-product-priority.mjs",
+    "test:export": "node --test scripts/test-product-export.mjs",
     "db:apply-schema": "node scripts/apply-supabase-schema.mjs",
     "db:migrate-json": "node scripts/migrate-json-to-supabase.mjs"
   },

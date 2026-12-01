@@ -7,6 +7,7 @@ import { isEnglishContent } from "@/lib/content-locale";
 import { translate } from "@/lib/i18n";
 import { contentSaveError, requestLocale } from "../content-errors";
 import { englishProductCategory } from "@/lib/product-category-translations";
+import { normalizeProductPriority } from "@/lib/product-priority";
 
 function nextProductId(products: Array<Pick<Product, "id">>) {
   const maxId = products.reduce((max, product) => {
@@ -20,6 +21,7 @@ function normalizeProduct(product: Product, fallbackId: string): Product {
   const english = product.translations?.en;
   return {
     ...product,
+    priority: normalizeProductPriority(product.priority),
     id: product.id || fallbackId,
     status: product.status === "draft" ? "draft" : "published",
     deletedAt: product.deletedAt || "",
@@ -61,6 +63,9 @@ export async function PUT(request: Request) {
   const denied = await adminDenied();
   if (denied) return denied;
   const body = (await request.json()) as { products?: Product[]; merge?: boolean };
+  if (body.products?.some((product) => product.priority !== undefined && product.priority !== null && normalizeProductPriority(product.priority) === null)) {
+    return NextResponse.json({ error: "Priority must be a positive whole number or null." }, { status: 400 });
+  }
   if (body.merge === true && (!body.products?.length || body.products.some((product) => !product.id))) {
     return NextResponse.json({ error: "A product ID is required for a partial update." }, { status: 400 });
   }

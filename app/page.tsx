@@ -108,7 +108,7 @@ export default async function HomePage() {
 
                 <GlobalSearchForm />
               </section>
-              <PromotedProductLinks products={products} locale={locale} />
+            <PromotedProductLinks products={rawProducts} locale={locale} />
               <ProductBrowser compact products={products} />
 
               {latestNews.length > 0 && (

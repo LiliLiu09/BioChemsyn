@@ -1,13 +1,10 @@
 import Link from "@/components/LocaleLink";
 import { translate, type Locale } from "@/lib/i18n";
-import { promotedProducts } from "@/lib/promoted-products";
 import type { Product } from "@/lib/types";
+import { recommendedProducts } from "@/lib/product-recommendations";
 
 export function PromotedProductLinks({ products, locale }: { products: Product[]; locale: Locale }) {
-  const items = promotedProducts.flatMap((promotion) => {
-    const product = products.find((item) => item.cas?.trim() === promotion.cas);
-    return product ? [{ promotion, product }] : [];
-  });
+  const items = recommendedProducts(products, locale);
   if (!items.length) return null;
 
   const title = translate(locale, "重点推荐科研试剂", "Featured research reagents");
@@ -15,9 +12,9 @@ export function PromotedProductLinks({ products, locale }: { products: Product[]
     <section className="product-section" aria-label={title}>
       <div className="section-heading"><h2>{title}</h2></div>
       <div className="seo-category-links promoted-product-links">
-        {items.map(({ promotion, product }) => (
-          <Link className="btn" key={promotion.cas} href={`/products/${encodeURIComponent(product.id)}`}>
-            {promotion[locale]} · CAS {promotion.cas}
+        {items.map((product) => (
+          <Link className="btn" key={product.id} href={`/products/${encodeURIComponent(product.id)}`}>
+            {product.nameCn || product.nameEn || product.catalogNo}{product.cas ? ` · CAS ${product.cas}` : ""}
           </Link>
         ))}
       </div>

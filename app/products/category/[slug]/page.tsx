@@ -10,31 +10,35 @@ import { coreCategories } from "@/lib/catalog-seo";
 import { getLocale } from "@/lib/locale-server";
 import { localizePath } from "@/lib/i18n";
 import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/seo";
+import { paginateProducts, productPagePath } from "@/lib/product-pagination";
+import { sortProductsByPriority } from "@/lib/product-priority";
 
 export const dynamic = "force-dynamic";
-type Props = { params: Promise<{ slug: string }> };
+type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<{ page?: string; q?: string; category?: string }> };
 
-export async function generateMetadata({ params }: Props) {
-  const [{ slug }, locale] = await Promise.all([params, getLocale()]);
+export async function generateMetadata({ params, searchParams }: Props) {
+  const [{ slug }, locale, query] = await Promise.all([params, getLocale(), searchParams]);
   const category = coreCategories.find((item) => item.slug === slug);
   if (!category) notFound();
-  return pageMetadata(`/products/category/${slug}`, locale,
+  const metadata = pageMetadata(productPagePath(`/products/category/${slug}`, query?.page), locale,
     `${locale === "en" ? category.name : category.nameZh} | KASONS`,
     locale === "en" ? category.description : `浏览凯森斯生物${category.nameZh}产品，查看产品名称、CAS 号与规格，提交科研采购询价。`);
+  return { ...metadata, ...(query?.q || query?.category ? { robots: { index: false, follow: true } } : {}) };
 }
 
-export default async function CategoryPage({ params }: Props) {
-  const [{ slug }, locale, rawProducts, rawSite] = await Promise.all([params, getLocale(), getProducts(), getSiteContent()]);
+export default async function CategoryPage({ params, searchParams }: Props) {
+  const [{ slug }, locale, rawProducts, rawSite, query] = await Promise.all([params, getLocale(), getProducts(), getSiteContent(), searchParams]);
   const category = coreCategories.find((item) => item.slug === slug);
   if (!category) notFound();
   const products = rawProducts.filter((product) => isProductAvailable(product, locale) && (category.keys as readonly string[]).includes(product.categoryKey || product.category)).map((product) => localizeProduct(product, locale));
   const site = localizeSiteContent(rawSite, locale);
   const name = locale === "en" ? category.name : category.nameZh;
   const path = `/products/category/${slug}`;
+  const pagination = paginateProducts(sortProductsByPriority(products), query?.page);
   const schema = {
     "@context": "https://schema.org", "@type": "CollectionPage", name,
-    url: absoluteUrl(localizePath(path, locale)),
-    mainEntity: { "@type": "ItemList", numberOfItems: products.length, itemListElement: products.map((product, index) => ({ "@type": "ListItem", position: index + 1, name: product.nameCn || product.nameEn, url: absoluteUrl(localizePath(`/products/${encodeURIComponent(product.id)}`, locale)) })) }
+    url: absoluteUrl(localizePath(productPagePath(path, String(pagination.page)), locale)),
+    mainEntity: { "@type": "ItemList", numberOfItems: products.length, itemListElement: pagination.items.map((product, index) => ({ "@type": "ListItem", position: pagination.offset + index + 1, name: product.nameCn || product.nameEn, url: absoluteUrl(localizePath(`/products/${encodeURIComponent(product.id)}`, locale)) })) }
   };
   return <div className="shell">
     <Header site={site} />

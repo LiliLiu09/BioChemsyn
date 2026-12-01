@@ -8,6 +8,8 @@ import { useMemo, useId } from "react";
 import { cartStorageKey } from "@/lib/session";
 import { publicProductTags } from "@/lib/product-tags";
 import type { Product } from "@/lib/types";
+import { sortProductsByPriority } from "@/lib/product-priority";
+import { paginateProducts, PRODUCT_PAGE_SIZE } from "@/lib/product-pagination";
 
 type CartLine = {
   id: string;
@@ -48,6 +50,7 @@ export function ProductBrowser({ compact = false, products }: { compact?: boolea
     const url = new URL(window.location.href);
     if (!value || (key === "category" && value === "all")) url.searchParams.delete(key);
     else url.searchParams.set(key, value);
+    url.searchParams.delete("page");
     window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
   };
   const categories = useMemo(
@@ -56,9 +59,17 @@ export function ProductBrowser({ compact = false, products }: { compact?: boolea
   );
 
   const filtered = useMemo(
-    () => products.filter((product) => matches(product, keyword, category)).slice(0, compact ? 20 : undefined),
-    [products, keyword, category, compact]
+    () => sortProductsByPriority(products.filter((product) => matches(product, keyword, category))),
+    [products, keyword, category]
   );
+  const pagination = paginateProducts(filtered, searchParams.get("page"));
+  const visibleProducts = compact ? filtered.slice(0, 20) : pagination.items;
+  const pageHref = (page: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (page <= 1) params.delete("page");
+    else params.set("page", String(page));
+    return `?${params.toString()}#products`;
+  };
 
   const addToCart = (product: Product) => {
     const current = JSON.parse(localStorage.getItem(cartStorageKey) || "[]") as CartLine[];
@@ -113,11 +124,11 @@ export function ProductBrowser({ compact = false, products }: { compact?: boolea
     
 
       <div className="toolbar">
-        <span className="result-count">{t(`找到 ${filtered.length} 个产品`, `${filtered.length} products found`)}</span>
+        <span className="result-count">{t(`找到 ${compact ? visibleProducts.length : filtered.length} 个产品`, `${compact ? visibleProducts.length : filtered.length} products found`)}</span>
       </div>
 
       <div className="grid">
-        {filtered.map((product) => {
+        {visibleProducts.map((product) => {
           const visibleTags = publicProductTags(product.tags);
           return (
           <article className="product-card" key={product.id}>
@@ -175,6 +186,24 @@ export function ProductBrowser({ compact = false, products }: { compact?: boolea
           );
         })}
       </div>
+      {!compact && filtered.length > 0 && <nav className="product-list-pagination product-catalog-pagination" aria-label={t("产品中心分页", "Product catalog pagination")}>
+        <span className="result-count">{t(`第 ${pagination.offset + 1}–${pagination.offset + visibleProducts.length} 项，共 ${filtered.length} 个产品；每页 ${PRODUCT_PAGE_SIZE} 个`, `${pagination.offset + 1}–${pagination.offset + visibleProducts.length} of ${filtered.length} products; ${PRODUCT_PAGE_SIZE} per page`)}</span>
+        {pagination.page > 1 ? <>
+          <Link className="btn small" href={pageHref(1)}>{t("首页", "First")}</Link>
+          <Link className="btn small" href={pageHref(pagination.page - 1)} rel="prev">{t("上一页", "Previous")}</Link>
+        </> : <>
+          <span className="btn small" aria-disabled="true">{t("首页", "First")}</span>
+          <span className="btn small" aria-disabled="true">{t("上一页", "Previous")}</span>
+        </>}
+        <span aria-current="page">{t(`第 ${pagination.page} / ${pagination.pageCount} 页`, `Page ${pagination.page} / ${pagination.pageCount}`)}</span>
+        {pagination.page < pagination.pageCount ? <>
+          <Link className="btn small" href={pageHref(pagination.page + 1)} rel="next">{t("下一页", "Next")}</Link>
+          <Link className="btn small" href={pageHref(pagination.pageCount)}>{t("末页", "Last")}</Link>
+        </> : <>
+          <span className="btn small" aria-disabled="true">{t("下一页", "Next")}</span>
+          <span className="btn small" aria-disabled="true">{t("末页", "Last")}</span>
+        </>}
+      </nav>}
     </section>
   );
 }

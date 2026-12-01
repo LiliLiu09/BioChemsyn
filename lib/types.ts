@@ -1,4 +1,5 @@
 export type Product = {
+  priority?: number | null;
   updatedAt?: string;
   categoryKey?: string;
   contentLocale?: "zh" | "en";

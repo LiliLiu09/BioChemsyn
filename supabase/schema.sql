@@ -24,6 +24,7 @@ create index if not exists admin_sessions_expires_at_idx on public.admin_session
 
 create table if not exists public.products (
   id text primary key,
+  priority integer check (priority > 0),
   status text not null default 'published' check (status in ('draft', 'published')),
   deleted_at timestamptz,
   sku text not null default '',

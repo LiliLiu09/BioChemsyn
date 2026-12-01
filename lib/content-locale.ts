@@ -2,6 +2,7 @@ import type { Locale } from "@/lib/i18n";
 import type { InfoArticle, NewsArticle, Product, SiteContent } from "@/lib/types";
 import { publicProductTags } from "@/lib/product-tags";
 import { englishProductCategory } from "@/lib/product-category-translations";
+import { englishProductImage } from "@/lib/product-images";
 
 // Never substitute a guessed chemical name or silently show Chinese copy on an English page.
 const hanCharacters = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
@@ -54,7 +55,7 @@ export function isProductAvailable(product: Product, locale: Locale) {
 
 export function localizeProduct(product: Product, locale: Locale, options?: { includeInternalTags?: boolean }): Product {
   const visibleTags = options?.includeInternalTags ? (product.tags || []) : publicProductTags(product.tags);
-  if (product.contentLocale === locale) return { ...product, tags: visibleTags };
+  if (product.contentLocale === locale) return { ...product, tags: visibleTags, ...(locale === "en" ? { image: englishProductImage(product.image) } : {}) };
   const { translations, ...base } = product;
   if (locale === "zh") return { ...base, tags: visibleTags, categoryKey: product.categoryKey || product.category || "未分类", contentLocale: locale };
   const en = translations?.en?.published === true ? translations.en : undefined;
@@ -77,7 +78,7 @@ export function localizeProduct(product: Product, locale: Locale, options?: { in
     purity: englishText(en?.purity, sharedText(product.purity, "Available on request")),
     packageSize: englishText(en?.packageSize, sharedText(product.packageSize, "Available on request")),
     leadTime: englishText(en?.leadTime, sharedText(product.leadTime, "Please enquire")),
-    image: en?.image || product.image,
+    image: englishProductImage(en?.image || product.image),
     details: englishText(en?.details, englishText(product.details, "Please contact us for product details and specifications.")),
     references: englishText(en?.references, englishText(product.references)),
     certificate: englishText(en?.certificate, englishText(product.certificate)),
