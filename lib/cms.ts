@@ -6,6 +6,7 @@ import { getSupabaseConfig, supabaseRest } from "./supabase";
 import type { InfoArticle, NewsArticle, Product, QuoteRequest, SiteContent } from "./types";
 import { contentTimestamp, sameContent, stampContent } from "./content-updates";
 import { normalizeProductPriority } from "./product-priority";
+import { defaultCategoryTree, validateCategoryTree, type CategoryGroup } from "./category-tree";
 
 const dataDir = path.join(process.cwd(), "data");
 const productsFile = path.join(dataDir, "products.json");
@@ -252,7 +253,8 @@ const cacheTags = {
   products: "cms-products",
   site: "cms-site",
   news: "cms-news",
-  info: "cms-info"
+  info: "cms-info",
+  categories: "cms-categories"
 } as const;
 
 const productListColumns = `
@@ -260,7 +262,8 @@ const productListColumns = `
   category, brand, formula, molecular_weight, purity, stock, package_size,
   price, lead_time, image, ''::text as details, ''::text as reference_text,
   ''::text as certificate, scale_note, tags,
-  jsonb_build_object('en', coalesce(translations->'en', '{}'::jsonb) - array['details','references','certificate']) as translations
+  jsonb_build_object('en', coalesce(translations->'en', '{}'::jsonb) - array['details','references','certificate'])
+    || jsonb_build_object('extraCategories', coalesce(translations->'extraCategories', '[]'::jsonb)) as translations
 `;
 
 const articleListColumns = `
@@ -599,6 +602,67 @@ export async function saveSiteContent(site: SiteContent) {
     prefer: "resolution=merge-duplicates,return=representation"
   });
   invalidateCmsCache("site");
+}
+
+const categoryTreeFile = path.join(dataDir, "category-tree.json");
+
+async function ensureCategoryTreeTable() {
+  await dbQuery(`create table if not exists public.catalog_category_tree (
+    id text primary key default 'main', tree jsonb not null default '[]'::jsonb, updated_at timestamptz not null default now()
+  )`);
+}
+
+async function loadCategoryTree(): Promise<CategoryGroup[]> {
+  try {
+    let stored: unknown;
+    if (hasDatabaseUrl()) {
+      await ensureCategoryTreeTable();
+      const rows = await dbQuery<{ tree: unknown }>("select tree from public.catalog_category_tree where id = $1 limit 1", ["main"]);
+      stored = rows[0]?.tree;
+    } else if (!useSupabase()) {
+      try { stored = JSON.parse(await fs.readFile(categoryTreeFile, "utf8")); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+    } else {
+      const rows = await supabaseRest<Array<{ tree: unknown }>>("catalog_category_tree", { query: "?select=tree&id=eq.main&limit=1" });
+      stored = rows[0]?.tree;
+    }
+    if (stored === undefined || stored === null) return [...defaultCategoryTree] as CategoryGroup[];
+    const checked = validateCategoryTree(stored);
+    if (checked.ok) return checked.tree;
+    console.error("Stored category tree is invalid; using the built-in tree.", checked.error);
+  } catch (error) {
+    // Most likely the table has not been created yet (supabase/category-tree-migration.sql).
+    console.error("Could not read the category tree; using the built-in tree.", error);
+  }
+  return [...defaultCategoryTree] as CategoryGroup[];
+}
+
+const getCachedCategoryTree = unstable_cache(loadCategoryTree, ["cms-category-tree"], { revalidate: CACHE_SECONDS, tags: [cacheTags.categories] });
+
+export async function getCategoryTree(): Promise<CategoryGroup[]> {
+  return getCachedCategoryTree();
+}
+
+export async function saveCategoryTree(tree: CategoryGroup[]) {
+  const checked = validateCategoryTree(tree);
+  if (!checked.ok) throw new Error(checked.error);
+  if (hasDatabaseUrl()) {
+    await ensureCategoryTreeTable();
+    await dbQuery(
+      `insert into public.catalog_category_tree (id, tree, updated_at) values ('main', $1::jsonb, now())
+       on conflict (id) do update set tree = excluded.tree, updated_at = now()`,
+      [JSON.stringify(checked.tree)]
+    );
+  } else if (!requireWritableSupabase()) {
+    await writeJson(categoryTreeFile, checked.tree);
+  } else {
+    await supabaseRest("catalog_category_tree", {
+      method: "POST",
+      body: [{ id: "main", tree: checked.tree, updated_at: new Date().toISOString() }],
+      prefer: "resolution=merge-duplicates,return=minimal"
+    });
+  }
+  invalidateCmsCache("categories");
+  return checked.tree;
 }
 
 export async function getQuotes() {

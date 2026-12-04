@@ -4,9 +4,10 @@ import { isArticleAvailable, isProductAvailable } from "./content-locale";
 import { absoluteUrl } from "./seo";
 import { localizePath } from "./i18n";
 import { coreCategories } from "./catalog-seo";
+import { countedCategoryTree, defaultCategoryTree, type CategoryGroup } from "./category-tree";
 import { contentTimestamp } from "./content-updates";
 
-export function sitemapEntries(products: Product[], news: NewsArticle[], info: InfoArticle[]): MetadataRoute.Sitemap {
+export function sitemapEntries(products: Product[], news: NewsArticle[], info: InfoArticle[], tree: readonly CategoryGroup[] = defaultCategoryTree): MetadataRoute.Sitemap {
   const entries: MetadataRoute.Sitemap = [];
   const seen = new Set<string>();
   const add = (path: string, english = true, updatedAt?: string) => {
@@ -26,6 +27,11 @@ export function sitemapEntries(products: Product[], news: NewsArticle[], info: I
   // Static pages have no reliable content revision timestamp; do not invent one.
   ["/", "/products", "/news", "/info", "/about", "/contact"].forEach((path) => add(path));
   for (const category of coreCategories) add(`/products/category/${category.slug}`);
+  // Group and subcategory pages exist only while they hold available products, so none is thin or empty.
+  for (const { group, children } of countedCategoryTree(products.filter((product) => isProductAvailable(product, "zh")), tree).groups) {
+    add(`/products/category/${group.slug}`);
+    for (const { child } of children) add(`/products/category/${child.slug}`);
+  }
   for (const product of products) {
     if (isProductAvailable(product, "zh")) add(`/products/${encodeURIComponent(product.id)}`, isProductAvailable(product, "en"), product.updatedAt);
   }

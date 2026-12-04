@@ -5,12 +5,13 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { ProductDetailActions } from "@/components/ProductDetailActions";
 import { RichTextContent } from "@/components/RichTextContent";
-import { getProductById, getProducts, getSiteContent } from "@/lib/cms";
+import { getCategoryTree, getProductById, getProducts, getSiteContent } from "@/lib/cms";
 import { isProductAvailable, localizeProduct, localizeSiteContent } from "@/lib/content-locale";
 import { getLocale } from "@/lib/locale-server";
 import { localizePath, translate } from "@/lib/i18n";
 import { absoluteUrl, jsonLd, pageMetadata } from "@/lib/seo";
 import { categoryForProduct, priorityProducts } from "@/lib/catalog-seo";
+import { findCategoryChild, nodeName, productChildSlugs } from "@/lib/category-tree";
 import { promotedProducts } from "@/lib/promoted-products";
 import { hasProductCopy, productFactsSummary, productSearchDescription, relatedProducts } from "@/lib/product-discovery";
 import { RelatedProductLinks } from "@/components/RelatedProductLinks";
@@ -72,39 +73,55 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   const references = product.references;
   const certificate = product.certificate;
   const category = categoryForProduct(rawProduct);
+  const categoryTree = await getCategoryTree();
+  const categoryPaths = productChildSlugs(rawProduct, categoryTree).map((slug) => findCategoryChild(slug, categoryTree)).filter((item) => item !== undefined);
   const priority = priorityProducts[id];
   const related = relatedProducts(rawProduct, await getProducts(), locale);
   const productName = product.nameCn || product.nameEn || t("未命名产品", "Unnamed product");
-  const breadcrumbs = [
+  const productCrumb = { name: productName, path: `/products/${encodeURIComponent(id)}` };
+  const baseCrumbs = [
     { name: t("首页", "Home"), path: "/" },
-    { name: t("产品中心", "Products"), path: "/products" },
-    ...(category ? [{ name: t(category.nameZh, category.name), path: `/products/category/${category.slug}` }] : []),
-    { name: productName, path: `/products/${encodeURIComponent(id)}` }
+    { name: t("产品中心", "Products"), path: "/products" }
   ];
-  const schema = {
+  // One breadcrumb trail per category the product belongs to (the primary category first).
+  const breadcrumbTrails = categoryPaths.length ? categoryPaths.map((path) => [
+    ...baseCrumbs,
+    { name: nodeName(path.group, locale), path: `/products/category/${path.group.slug}` },
+    { name: nodeName(path.child, locale), path: `/products/category/${path.child.slug}` },
+    productCrumb
+  ]) : [[
+    ...baseCrumbs,
+    ...(category ? [{ name: t(category.nameZh, category.name), path: `/products/category/${category.slug}` }] : []),
+    productCrumb
+  ]];
+  const schemas = breadcrumbTrails.map((trail) => ({
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: breadcrumbs.map(({ name, path }, index) => ({
+    itemListElement: trail.map(({ name, path }, index) => ({
       "@type": "ListItem",
       position: index + 1,
       name,
       item: absoluteUrl(localizePath(path, locale))
     }))
-  };
+  }));
 
   return (
     <div className="shell">
       <Header site={site} />
       <main className="main">
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
-        <div className="product-breadcrumb">
-          {breadcrumbs.map(({ name, path }, index) => (
-            <Fragment key={path}>
-              {index > 0 && <span>/</span>}
-              {index === breadcrumbs.length - 1 ? <span>{name}</span> : <Link href={path}>{name}</Link>}
-            </Fragment>
+        {schemas.map((schema, index) => <script type="application/ld+json" key={index} dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />)}
+        <nav className="product-breadcrumbs" aria-label={t("面包屑", "Breadcrumb")}>
+          {breadcrumbTrails.map((trail, trailIndex) => (
+            <div className="product-breadcrumb" key={trailIndex}>
+              {trail.map(({ name, path }, index) => (
+                <Fragment key={path}>
+                  {index > 0 && <span>/</span>}
+                  {index === trail.length - 1 ? <span>{name}</span> : <Link href={path}>{name}</Link>}
+                </Fragment>
+              ))}
+            </div>
           ))}
-        </div>
+        </nav>
 
         <section className="product-detail-hero">
           <div className="product-detail-image">
@@ -132,7 +149,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
               </div>
               <div>
                 <dt>{t("产品分类", "Category")}</dt>
-                <dd>{category ? <Link href={`/products/category/${category.slug}`}>{product.category}</Link> : product.category}</dd>
+                <dd>{categoryPaths.length ? categoryPaths.map(({ child }, index) => <Fragment key={child.slug}>{index > 0 && (locale === "en" ? ", " : "、")}<Link href={`/products/category/${child.slug}`}>{nodeName(child, locale)}</Link></Fragment>) : category ? <Link href={`/products/category/${category.slug}`}>{product.category}</Link> : product.category}</dd>
               </div>
               <div>
                 <dt>{t("CAS 号", "CAS number")}</dt>

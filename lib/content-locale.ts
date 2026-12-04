@@ -57,12 +57,14 @@ export function localizeProduct(product: Product, locale: Locale, options?: { in
   const visibleTags = options?.includeInternalTags ? (product.tags || []) : publicProductTags(product.tags);
   if (product.contentLocale === locale) return { ...product, tags: visibleTags, ...(locale === "en" ? { image: englishProductImage(product.image) } : {}) };
   const { translations, ...base } = product;
-  if (locale === "zh") return { ...base, tags: visibleTags, categoryKey: product.categoryKey || product.category || "未分类", contentLocale: locale };
+  const extraCategories = translations?.extraCategories?.length ? { extraCategories: translations.extraCategories } : {};
+  if (locale === "zh") return { ...base, ...extraCategories, tags: visibleTags, categoryKey: product.categoryKey || product.category || "未分类", contentLocale: locale };
   const en = translations?.en?.published === true ? translations.en : undefined;
   const name = englishText(en?.nameEn, englishText(product.nameEn, product.catalogNo || product.sku || "Product"));
   const localizedTags = en?.tags ?? product.tags ?? [];
   return {
     ...base,
+    ...extraCategories,
     contentLocale: locale,
     categoryKey: product.categoryKey || product.category || "未分类",
     nameCn: name,

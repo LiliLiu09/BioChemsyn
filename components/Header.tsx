@@ -6,10 +6,13 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 import { useLanguage } from "./LanguageProvider";
 import { useEffect, useState } from "react";
 import { cartStorageKey } from "@/lib/session";
+import { nodeName } from "@/lib/category-tree";
+import { useCategoryTree } from "./CategoryTreeProvider";
 import type { SiteContent } from "@/lib/types";
 
 export function Header({ site }: { site: SiteContent }) {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  const categoryTree = useCategoryTree();
   const [cartCount, setCartCount] = useState(0);
 
   useEffect(() => {
@@ -51,7 +54,23 @@ export function Header({ site }: { site: SiteContent }) {
           </Link>
           <nav className="nav" aria-label={t("主导航", "Main navigation")}>
             <Link href="/">{t("首页", "Home")}</Link>
-            <Link href="/products">{t("产品中心", "Products")}</Link>
+            <div className="nav-item has-mega">
+              <Link href="/products">{t("产品中心", "Products")}</Link>
+              <div className="mega-menu">
+                <div className="mega-menu-inner">
+                  {categoryTree.map((group) => (
+                    <div className="mega-col" key={group.slug}>
+                      <Link className="mega-title" href={`/products/category/${group.slug}`}>{nodeName(group, locale)}</Link>
+                      <ul>
+                        {group.children.map((child) => (
+                          <li key={child.slug}><Link href={`/products/category/${child.slug}`}>{nodeName(child, locale)}</Link></li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
             <Link href="/news">{t("新闻中心", "News")}</Link>
             <Link href="/info">{t("资讯信息", "Resources")}</Link>
             <Link href="/about">{t("关于我们", "About")}</Link>

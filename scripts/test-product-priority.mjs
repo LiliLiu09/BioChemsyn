@@ -145,7 +145,7 @@ test('API rejects invalid priorities before writing and saves valid priorities',
   let written;
   const { PUT } = testLoader({
     '@/lib/adminAuth': { adminDenied: async () => null },
-    '@/lib/cms': { saveProducts: async products => { written = products; } },
+    '@/lib/cms': { saveProducts: async products => { written = products; }, getCategoryTree: async () => [] },
     'next/cache': { revalidatePath: () => {} }
   })('app/api/admin/products/route.ts');
   const request = priority => new Request('https://example.test/api/admin/products', { method: 'PUT', body: JSON.stringify({ merge: true, products: [{ id: 'existing', nameEn: 'D-Xylose', priority }] }) });

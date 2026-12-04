@@ -3,25 +3,25 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { ProductBrowser } from "@/components/ProductBrowser";
 import { PromotedProductLinks } from "@/components/PromotedProductLinks";
-import { getProducts, getPublishedNewsArticles, getSiteContent } from "@/lib/cms";
+import { getCategoryTree, getProducts, getPublishedNewsArticles, getSiteContent } from "@/lib/cms";
 import { GlobalSearchForm } from "@/components/GlobalSearchForm";
 import { isArticleAvailable, isProductAvailable, localizeArticle, localizeProduct, localizeSiteContent } from "@/lib/content-locale";
 import { getLocale } from "@/lib/locale-server";
 import { localizePath, translate } from "@/lib/i18n";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
-import { categoryForProduct } from "@/lib/catalog-seo";
+import { countedCategoryTree, nodeName, otherGroup } from "@/lib/category-tree";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export default async function HomePage() {
-  const [rawSite, rawProducts, news, locale] = await Promise.all([getSiteContent(), getProducts(), getPublishedNewsArticles(3), getLocale()]);
+  const [rawSite, rawProducts, news, locale, tree] = await Promise.all([getSiteContent(), getProducts(), getPublishedNewsArticles(3), getLocale(), getCategoryTree()]);
   const t = (zh: string, en: string) => translate(locale, zh, en);
   const site = localizeSiteContent(rawSite, locale);
   const products = rawProducts
     .filter((product) => isProductAvailable(product, locale))
     .map((product) => localizeProduct(product, locale));
-  const allCategories = Array.from(new Map(products.map((product) => [product.categoryKey || product.category, product.category || t("未分类", "Uncategorized")])).entries());
+  const categoryGroups = countedCategoryTree(products, tree);
   const latestNews = news
     .filter((article) => isArticleAvailable(article, locale))
     .map((article) => localizeArticle(article, locale))
@@ -90,11 +90,15 @@ export default async function HomePage() {
             </div>
             <div className="home-category-list">
               <Link href="/products">{t("全部产品", "All products")}</Link>
-              {allCategories.map(([key, label]) => (
-                <Link href={categoryForProduct({ category: key }) ? `/products/category/${categoryForProduct({ category: key })!.slug}` : `/products?category=${encodeURIComponent(key)}`} key={key}>
-                  {label}
-                </Link>
+              {categoryGroups.groups.map(({ group, children }) => (
+                <div className="home-category-group" key={group.slug}>
+                  <Link className="home-category-group-title" href={`/products/category/${group.slug}`}>{nodeName(group, locale)}</Link>
+                  {children.map(({ child }) => (
+                    <Link className="home-category-child" href={`/products/category/${child.slug}`} key={child.slug}>{nodeName(child, locale)}</Link>
+                  ))}
+                </div>
               ))}
+              {categoryGroups.other > 0 && <Link href={`/products/category/${otherGroup.slug}`}>{nodeName(otherGroup, locale)}</Link>}
             </div>
           </aside>
 

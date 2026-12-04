@@ -20,6 +20,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Link href="/admin">{t("后台概览")}</Link>
           <Link href="/admin/site">{t("首页管理")}</Link>
           <Link href="/admin/products">{t("产品管理")}</Link>
+          <Link href="/admin/categories">{t("分类管理")}</Link>
           <Link href="/admin/news">{t("新闻管理")}</Link>
           <Link href="/admin/info">{t("资讯信息管理")}</Link>
           <Link href="/admin/about">{t("关于我们管理")}</Link>

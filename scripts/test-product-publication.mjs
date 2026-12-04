@@ -25,7 +25,7 @@ function editorDriver(product, { mode = 'detail', products = [product], selected
     useMemo: (fn) => fn(), useRef: (value) => ({ current: value }),
     useState: (initial) => {
       const index = cursor++;
-      if (!(index in states)) states[index] = index === 1 ? (mode === 'detail' ? product.id : '') : index === 2 ? mode : index === 9 ? selectedIds : typeof initial === 'function' ? initial() : initial;
+      if (!(index in states)) states[index] = index === 1 ? (mode === 'detail' ? product.id : '') : index === 2 ? mode : index === 8 ? selectedIds : typeof initial === 'function' ? initial() : initial;
       return [states[index], (value) => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
     }
   };
@@ -94,7 +94,7 @@ test('exports all records or all filtered pages, applying visible column selecti
   await exportButton(driver.render(), 'filtered').props.onClick();
   assert.equal(driver.downloads[0].products.length, 65);
   const filter = findNode(driver.render(), node => node.type === 'select' && node.props.children?.[0]?.props.children === '全部分类');
-  filter.props.onChange({ target: { value: '单糖' } });
+  filter.props.onChange({ target: { value: 'c:monosaccharides-basic' } });
   button(driver.render(), '隐藏全部列').props.onClick();
   await exportButton(driver.render(), 'filtered').props.onClick();
   assert.equal(driver.downloads.length, 1, 'no visible columns must prevent export');
@@ -124,14 +124,14 @@ test('admin paginates after sorting, selects only the current page, resets on se
   assert.equal(rows(tree).length, 30);
   assert.equal(rows(tree)[0].key, 'p-1');
   findNode(tree, node => node.type === 'input' && node.props['aria-label'] === '选择本页产品').props.onChange({ target: { checked: true } });
-  assert.equal(driver.states[9].length, 30);
+  assert.equal(driver.states[8].length, 30);
   button(driver.render(), '下一页').props.onClick();
   tree = driver.render();
   assert.equal(rows(tree).length, 30);
   assert.equal(rows(tree)[0].key, 'p-31');
   assert.equal(findNode(tree, node => node.props?.['aria-label'] === '选择本页产品').props.checked, false);
   findNode(tree, node => node.props?.['aria-label'] === '选择本页产品').props.onChange({ target: { checked: true } });
-  assert.equal(driver.states[9].length, 60);
+  assert.equal(driver.states[8].length, 60);
   button(driver.render(), '末页').props.onClick();
   tree = driver.render();
   assert.equal(rows(tree).length, 5);
@@ -146,7 +146,7 @@ test('admin paginates after sorting, selects only the current page, resets on se
   tree = driver.render();
   assert.equal(rows(tree).length, 11);
   assert.equal(findNode(tree, node => node.props?.['aria-label'] === '产品页码').props.value, 1);
-  assert.equal(driver.states[9].length, 0);
+  assert.equal(driver.states[8].length, 0);
   button(tree, '清除筛选').props.onClick();
   assert.equal(rows(driver.render()).length, 30);
 });
@@ -176,35 +176,47 @@ test('column selection hides only display cells and preserves all product data a
   assert.equal(saved.products[0].details, product.details);
 });
 
-test('English category offers existing options and can create, apply and persist a new English category', async () => {
+test('choosing a subcategory sets the Chinese and English category together and persists them', async () => {
   const first = fixture();
-  const driver = editorDriver(first, { products: [first, fixture({ id: 'other', translations: { en: { nameEn: 'Other chemical', category: 'Nucleotide Sugars', published: false } } })] });
-  const englishCell = tree => findNode(tree, node => node.props?.['data-product-field'] === 'category').props.children[1];
-  let cell = englishCell(driver.render());
-  const suggestions = findNode(cell, node => node.type === 'datalist' && node.props.id === 'product-categories-en');
-  assert.deepEqual(suggestions.props.children.map(option => option.props.value), ['Monosaccharides', 'Nucleotide Sugars']);
-  const categoryInput = findNode(cell, node => node.type === 'input' && node.props.list === 'product-categories-en');
-  categoryInput.props.onChange({ target: { value: 'Nucleotide Sugars' } });
-  assert.equal(driver.states[0][0].translations.en.category, 'Nucleotide Sugars');
-  assert.equal(driver.states[0][0].category, '单糖');
-  const enter = value => {
-    cell = englishCell(driver.render());
-    findNode(cell, node => node.type === 'input' && node.props['aria-label'] === 'New English category').props.onChange({ target: { value } });
-    cell = englishCell(driver.render());
-    button(cell, '添加并应用').props.onClick();
-  };
-  enter('新类别');
-  assert.equal(driver.states[0][0].translations.en.category, 'Nucleotide Sugars');
-  enter('  Glycan Standards  ');
-  assert.equal(driver.states[0][0].translations.en.category, 'Glycan Standards');
-  cell = englishCell(driver.render());
-  assert.equal(findNode(cell, node => node.props?.['aria-label'] === 'New English category').props.value, '');
+  const driver = editorDriver(first, { products: [first, fixture({ id: 'other' })] });
+  const picker = tree => findNode(tree, node => typeof node.props?.onSelect === 'function');
+  assert.equal(picker(driver.render()).props.category, '单糖');
+  picker(driver.render()).props.onSelect(['udp-sugars']);
+  assert.equal(driver.states[0][0].category, 'UDP-糖');
+  assert.equal(driver.states[0][0].translations.en.category, 'UDP-Sugars');
+  assert.equal(driver.states[0][0].translations.en.nameEn, 'D-Xylose');
+  assert.equal(driver.states[0][1].category, '单糖', 'other products are untouched');
+  picker(driver.render()).props.onSelect(['not-a-category']);
+  assert.equal(driver.states[0][0].category, '', 'unknown subcategories are ignored; nothing valid clears the category');
+  picker(driver.render()).props.onSelect(['udp-sugars', 'gdp-sugars']);
+  assert.equal(driver.states[0][0].category, 'UDP-糖');
+  assert.deepEqual(driver.states[0][0].translations.extraCategories, ['gdp-sugars']);
+  assert.deepEqual(picker(driver.render()).props.extraCategories, ['gdp-sugars']);
+  picker(driver.render()).props.onSelect(['udp-sugars']);
+  assert.equal(driver.states[0][0].category, 'UDP-糖');
+  const englishCategory = findNode(driver.render(), node => node.props?.['data-product-field'] === 'category').props.children[1];
+  const englishPicker = findNode(englishCategory, node => typeof node.props?.onSelect === 'function');
+  assert.equal(englishPicker.props.locale, 'en');
+  englishPicker.props.onSelect(['udp-sugars', 'gdp-sugars']);
+  assert.deepEqual(driver.states[0][0].translations.extraCategories, ['gdp-sugars']);
+  assert.equal(driver.states[0][0].translations.en.category, 'UDP-Sugars, GDP-Sugars');
+  driver.render();
+  picker(driver.render()).props.onSelect(['udp-sugars']);
   const originalFetch = global.fetch;
   let saved;
   global.fetch = async (_url, options) => { saved = JSON.parse(options.body); return new Response('{}'); };
   try { await button(driver.render(), '保存中英文草稿').props.onClick(); } finally { global.fetch = originalFetch; }
-  assert.equal(saved.products[0].translations.en.category, 'Glycan Standards');
-  assert.equal(saved.products[0].category, '单糖');
+  assert.equal(saved.products[0].translations.en.category, 'UDP-Sugars');
+  assert.equal(saved.products[0].category, 'UDP-糖');
+});
+
+test('bulk category assignment applies to the selected products only', () => {
+  const a = fixture({ id: 'a' }), b = fixture({ id: 'b' }), c = fixture({ id: 'c' });
+  const driver = editorDriver(a, { mode: 'grid', products: [a, b, c], selectedIds: ['a', 'c'] });
+  const select = findNode(driver.render(), node => node.type === 'select' && node.props.value === '' && typeof node.props.onChange === 'function' && /批量设置分类/.test(JSON.stringify(node.props.children)));
+  select.props.onChange({ target: { value: 'gdp-sugars' } });
+  assert.deepEqual(driver.states[0].map(item => item.category), ['GDP-糖', '单糖', 'GDP-糖']);
+  assert.equal(driver.states[0][2].translations.en.category, 'GDP-Sugars');
 });
 
 test('each translated field occupies one paired row and English uses plain text controls', async () => {
@@ -360,7 +372,7 @@ test('API saves both language fields in one call and rejects an incomplete Engli
   const writes = [];
   const { PUT } = testLoader({
     '@/lib/adminAuth': { requireAdmin: async () => {}, adminDenied: async () => null },
-    '@/lib/cms': { saveProducts: async (...args) => { writes.push(args); } },
+    '@/lib/cms': { saveProducts: async (...args) => { writes.push(args); }, getCategoryTree: async () => load('lib/category-tree.ts').defaultCategoryTree },
     'next/cache': { revalidatePath() {} }
   })('app/api/admin/products/route.ts');
   const makeRequest = (value) => new Request('https://biochemsyn.com/api/admin/products', {
@@ -372,7 +384,7 @@ test('API saves both language fields in one call and rejects an incomplete Engli
   assert.equal(writes[0][1].merge, true);
   assert.equal(writes[0][0][0].details, published.details);
   assert.equal(writes[0][0][0].translations.en.details, published.translations.en.details);
-  assert.equal((await PUT(makeRequest({ ...published, translations: { en: { published: true, nameEn: 'D-Xylose', category: '' } } }))).status, 400);
+  assert.equal((await PUT(makeRequest({ ...published, category: '未收录分类', translations: { en: { published: true, nameEn: 'D-Xylose', category: '' } } }))).status, 400);
   assert.equal(writes.length, 1);
 });
 
@@ -392,7 +404,7 @@ test('batch publication validates every selected record before sending a single 
     assert.equal(requests[0].products.length, 2);
     assert.ok(requests[0].products.every((product) => product.status === 'published' && product.translations.en.published));
     assert.equal(valid.states[0].find((product) => product.id === 'untouched').status, 'draft');
-    const incomplete = fixture({ id: 'incomplete', translations: { en: { nameEn: 'D-Xylose', category: '' } } });
+    const incomplete = fixture({ id: 'incomplete', category: '未收录分类', translations: { en: { nameEn: 'D-Xylose', category: '' } } });
     const invalid = editorDriver(first, { mode: 'grid', products: [first, incomplete], selectedIds: [first.id, incomplete.id] });
     await batchButton(invalid.render()).props.onClick();
     assert.equal(requests.length, 1, 'one invalid selected product prevents any batch write');

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { adminDenied } from "@/lib/adminAuth";
-import { getProducts, saveProducts } from "@/lib/cms";
+import { getCategoryTree, getProducts, saveProducts } from "@/lib/cms";
+import { syncEnglishCategory } from "@/lib/category-tree";
 import type { Product } from "@/lib/types";
 import { isEnglishContent } from "@/lib/content-locale";
 import { translate } from "@/lib/i18n";
@@ -70,8 +71,9 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "A product ID is required for a partial update." }, { status: 400 });
   }
   let nextIdNumber = Number(nextProductId(body.products || []).replace(/^p-/, ""));
+  const categoryTree = await getCategoryTree();
   const products = (body.products || []).map((product) => {
-    const normalized = normalizeProduct(product, `p-${nextIdNumber}`);
+    const normalized = syncEnglishCategory(normalizeProduct(product, `p-${nextIdNumber}`), categoryTree);
     if (!product.id) nextIdNumber += 1;
     return normalized;
   });

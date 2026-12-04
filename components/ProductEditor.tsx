@@ -8,6 +8,9 @@ import { isEnglishContent, localizeProduct } from "@/lib/content-locale";
 import type { Locale } from "@/lib/i18n";
 import { FEATURED_PRODUCT_TAG, isRecommendedProduct, isRecommendedProductTag, RECOMMENDED_PRODUCT_TAG } from "@/lib/product-tags";
 import { compareProductPriority, MAX_PRODUCT_PRIORITY, normalizeProductPriority } from "@/lib/product-priority";
+import { defaultCategoryTree, matchesCategoryFilter, nodeName, syncEnglishCategory, withCategories } from "@/lib/category-tree";
+import type { CategoryGroup } from "@/lib/category-tree";
+import { ProductCategoryPicker } from "@/components/ProductCategoryPicker";
 import { bilingualProductErrors, englishTranslationFor, withBilingualPublication } from "@/lib/product-publication";
 
 const defaultProductImage = "/product-default-kasons.png";
@@ -298,10 +301,10 @@ const pairedProductFields: Array<{ key: keyof Product; englishKey: keyof Product
   { key: "certificate", englishKey: "certificate", zh: "质检证书", en: "Certificate", multiline: true },
   { key: "scaleNote", englishKey: "scaleNote", zh: "规模说明", en: "Scale information", multiline: true }
 ];
-export function ProductEditor({ initialProducts }: { initialProducts: Product[] }) {
+export function ProductEditor({ initialProducts, categoryTree = defaultCategoryTree }: { initialProducts: Product[]; categoryTree?: readonly CategoryGroup[] }) {
   const { locale, t } = useAdminLanguage();
   const { t: translate } = useLanguage();
-  const [products, setProducts] = useState(initialProducts.map((product) => createProduct(product)));
+  const [products, setProducts] = useState(initialProducts.map((product) => syncEnglishCategory(createProduct(product), categoryTree)));
   const [activeId, setActiveId] = useState("");
   const [mode, setMode] = useState<"grid" | "detail">("grid");
   const [view, setView] = useState<ProductView>("all");
@@ -309,14 +312,12 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [newCategory, setNewCategory] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [featuredFilter, setFeaturedFilter] = useState<FeaturedFilter>("all");
   const [completenessFilter, setCompletenessFilter] = useState<CompletenessFilter>("all");
   const [sortConfig, setSortConfig] = useState<SortConfig>({ key: "priority", direction: "asc" });
-  const [newEnglishCategory, setNewEnglishCategory] = useState("");
   const [page, setPage] = useState(1);
   const [visibleColumnKeys, setVisibleColumnKeys] = useState<Array<keyof Product>>(() => gridColumns.map((column) => column.key));
   const [exporting, setExporting] = useState(false);
@@ -356,8 +357,6 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
       setErrors((current) => ({ ...current, [key === "nameEn" ? "englishName" : "englishCategory"]: "" }));
     }
   };
-  const categories = useMemo(() => Array.from(new Set(products.map((product) => product.category.trim()).filter(Boolean))).sort(), [products]);
-  const englishCategories = useMemo(() => Array.from(new Set(products.map((product) => englishTranslationFor(product).category?.trim() || "").filter(isEnglishContent))).sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })), [products]);
   const visibleProducts = useMemo(() => {
     const normalizedQuery = searchQuery.trim().toLocaleLowerCase(locale === "en" ? "en-US" : "zh-CN");
     const filtered = products.filter((product) => {
@@ -373,7 +372,7 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
         ].join(" ").toLocaleLowerCase(locale === "en" ? "en-US" : "zh-CN");
         if (!searchable.includes(normalizedQuery)) return false;
       }
-      if (categoryFilter !== "all" && product.category !== categoryFilter) return false;
+      if (!matchesCategoryFilter(product, categoryFilter, categoryTree)) return false;
       const isFeatured = product.tags.includes(FEATURED_PRODUCT_TAG);
       if (featuredFilter === "featured" && !isFeatured) return false;
       if (featuredFilter === "regular" && isFeatured) return false;
@@ -474,25 +473,17 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
     setSelectedIds((current) => (checked ? Array.from(new Set([...current, ...visibleIds])) : current.filter((id) => !visibleIds.includes(id))));
   };
 
-  const addCategory = () => {
-    const category = newCategory.trim();
-    if (!category || !active) return;
-    update("category", category);
-    setNewCategory("");
-    setMessage(translate(`已将当前产品分类设为：${category}。保存或发布中英文产品后生效。`, `Category set to ${category}. Save the bilingual draft or publish both languages to apply.`));
+  const selectCategory = (childSlugs: string[]) => {
+    if (!active) return;
+    setProducts((current) => current.map((item) => item.id === active.id ? withCategories(item, childSlugs, categoryTree) : item));
+    setErrors((current) => ({ ...current, englishCategory: "" }));
   };
 
-  const addEnglishCategory = () => {
-    const entered = newEnglishCategory.trim();
-    if (!entered || !active) return;
-    if (!isEnglishContent(entered)) {
-      setMessage(translate("请使用英文填写新的分类名称。", "Enter the new category name in English."));
-      return;
-    }
-    const category = englishCategories.find((item) => item.toLowerCase() === entered.toLowerCase()) || entered;
-    updateEnglish("category", category);
-    setNewEnglishCategory("");
-    setMessage(translate(`已将英文分类设为：${category}。保存或发布中英文产品后生效。`, `English category set to ${category}. Save the bilingual draft or publish both languages to apply.`));
+  const setSelectedCategory = (childSlug: string) => {
+    if (!childSlug || selectedIds.length === 0) return;
+    const chosen = new Set(selectedIds);
+    setProducts((current) => current.map((item) => chosen.has(item.id) ? withCategories(item, [childSlug], categoryTree) : item));
+    setMessage(translate(`已为 ${selectedIds.length} 个产品设置分类。请保存或发布后生效。`, `Category set for ${selectedIds.length} products. Save or publish to apply.`));
   };
 
   const addProduct = () => {
@@ -834,33 +825,22 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
                     <span>{t(field.zh)}</span>
                     {field.multiline
                       ? <textarea className="field" value={chineseValue} onChange={(event) => update(field.key, event.target.value)} />
-                      : <input className="field" value={chineseValue} readOnly={field.key === "image"} list={field.key === "category" ? "product-categories" : undefined}
+                      : field.key === "category"
+                        ? <ProductCategoryPicker key={active.id} category={active.category} extraCategories={active.translations?.extraCategories} locale={locale} translate={translate} onSelect={selectCategory} tree={categoryTree} />
+                        : <input className="field" value={chineseValue} readOnly={field.key === "image"}
                           onChange={(event) => update(field.key, field.key === "tags" ? event.target.value.split(/[;，,]/).map((tag) => tag.trim()).filter(Boolean) : event.target.value)} />}
                   </label>
-                  {field.key === "category" && <>
-                    <datalist id="product-categories">{categories.map((category) => <option key={category} value={category} />)}</datalist>
-                    <div className="inline-controls">
-                      <input className="field" value={newCategory} onChange={(event) => setNewCategory(event.target.value)} placeholder={t("新增类别名称")} />
-                      <button className="btn" type="button" onClick={addCategory}>{t("添加并应用")}</button>
-                    </div>
-                  </>}
                 </div>
                 <div className="admin-field product-paired-cell" lang="en">
                   <label>
                     <span>{field.en}{field.required ? " *" : ""}</span>
                     {field.multiline
                       ? <textarea className="field" value={productEditText(englishValue)} aria-invalid={Boolean(error)} onChange={(event) => updateEnglish(field.englishKey, event.target.value)} />
-                      : <input className="field" value={englishValue} aria-invalid={Boolean(error)} list={field.englishKey === "category" ? "product-categories-en" : undefined}
-                          placeholder={field.englishKey === "category" ? "Select or enter an English category" : undefined}
+                      : field.englishKey === "category"
+                        ? <ProductCategoryPicker key={`${active.id}-en`} category={active.category} extraCategories={active.translations?.extraCategories} locale="en" translate={(_zh, en) => en} onSelect={selectCategory} tree={categoryTree} />
+                        : <input className="field" value={englishValue} aria-invalid={Boolean(error)}
                           onChange={(event) => updateEnglish(field.englishKey, field.englishKey === "tags" ? event.target.value.split(/[,;，]/).map((tag) => tag.trim()).filter(Boolean) : event.target.value)} />}
                   </label>
-                  {field.englishKey === "category" && <>
-                    <datalist id="product-categories-en">{englishCategories.map((category) => <option key={category} value={category} />)}</datalist>
-                    <div className="inline-controls">
-                      <input className="field" aria-label="New English category" value={newEnglishCategory} onChange={(event) => setNewEnglishCategory(event.target.value)} placeholder={translate("新增英文类别名称", "New English category name")} />
-                      <button className="btn" type="button" onClick={addEnglishCategory} disabled={!newEnglishCategory.trim()}>{translate("添加并应用", "Add and apply")}</button>
-                    </div>
-                  </>}
                   {error && <span className="field-error">{error}</span>}
                 </div>
               </div>;
@@ -894,6 +874,15 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
               <small>{translate("CSV 格式，仅导出当前语言下勾选显示的列，包含所有页。", "CSV format, with only visible columns in the current language, across all pages.")}</small>
             </div>
           </details>
+          <label className="bulk-category-select">
+            <span className="sr-only">{translate("批量设置分类", "Set category for selected")}</span>
+            <select className="field" value="" disabled={saving || selectedIds.length === 0 || view === "deleted"} onChange={(event) => setSelectedCategory(event.target.value)}>
+              <option value="">{translate("批量设置分类…", "Set category for selected…")}{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}</option>
+              {categoryTree.map((group) => <optgroup label={nodeName(group, locale)} key={group.slug}>
+                {group.children.map((child) => <option value={child.slug} key={child.slug}>{nodeName(child, locale)}</option>)}
+              </optgroup>)}
+            </select>
+          </label>
           <button className="btn primary" type="button" onClick={publishSelectedProducts} disabled={saving || selectedIds.length === 0 || view === "deleted"}>
             {translate("批量发布中英文", "Publish both languages")}{selectedIds.length > 0 ? ` (${selectedIds.length})` : ""}
           </button>
@@ -935,7 +924,11 @@ export function ProductEditor({ initialProducts }: { initialProducts: Product[] 
           <span>{t("产品分类")}</span>
           <select className="field" value={categoryFilter} onChange={(event) => { setCategoryFilter(event.target.value); setSelectedIds([]); setPage(1); }}>
             <option value="all">{t("全部分类")}</option>
-            {categories.map((category) => <option value={category} key={category}>{category}</option>)}
+            {categoryTree.map((group) => <optgroup label={nodeName(group, locale)} key={group.slug}>
+              <option value={`g:${group.slug}`}>{nodeName(group, locale)}{translate("（全部）", " (all)")}</option>
+              {group.children.map((child) => <option value={`c:${child.slug}`} key={child.slug}>{nodeName(child, locale)}</option>)}
+            </optgroup>)}
+            <option value="other">{translate("其他 / 未归类", "Other / uncategorised")}</option>
           </select>
         </label>
         <label>

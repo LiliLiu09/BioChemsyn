@@ -2,6 +2,8 @@ export type Product = {
   priority?: number | null;
   updatedAt?: string;
   categoryKey?: string;
+  /** Slugs of additional subcategories (the primary one is `category`). Stored in translations.extraCategories. */
+  extraCategories?: string[];
   contentLocale?: "zh" | "en";
   id: string;
   status: "draft" | "published";
@@ -27,7 +29,7 @@ export type Product = {
   certificate: string;
   scaleNote: string;
   tags: string[];
-  translations?: { en?: ProductTranslation };
+  translations?: { en?: ProductTranslation; extraCategories?: string[] };
 };
 
 export type ProductTranslation = Partial<Pick<Product,

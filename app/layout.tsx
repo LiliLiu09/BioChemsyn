@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FloatingContact } from "@/components/FloatingContact";
-import { getSiteContent } from "@/lib/cms";
+import { getCategoryTree, getSiteContent } from "@/lib/cms";
+import { CategoryTreeProvider } from "@/components/CategoryTreeProvider";
 import { headers } from "next/headers";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { getLocale } from "@/lib/locale-server";
@@ -25,15 +26,18 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const locale = await getLocale();
-  const site = localizeSiteContent(await getSiteContent(), locale);
+  const [rawSite, categoryTree] = await Promise.all([getSiteContent(), getCategoryTree()]);
+  const site = localizeSiteContent(rawSite, locale);
 
   return (
     <html lang={locale === "en" ? "en" : "zh-CN"}>
       <body>
         <LanguageProvider locale={locale}>
-          <PageViewTracker />
-          {children}
-          <FloatingContact site={site} />
+          <CategoryTreeProvider tree={categoryTree}>
+            <PageViewTracker />
+            {children}
+            <FloatingContact site={site} />
+          </CategoryTreeProvider>
         </LanguageProvider>
       </body>
     </html>

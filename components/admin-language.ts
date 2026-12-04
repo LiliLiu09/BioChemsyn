@@ -7,6 +7,7 @@ const messages: Record<string, string> = {
   "后台概览": "Dashboard",
   "首页管理": "Homepage",
   "产品管理": "Products",
+  "分类管理": "Categories",
   "新闻管理": "News",
   "资讯信息管理": "Resources",
   "关于我们管理": "About us",

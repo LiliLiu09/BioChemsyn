@@ -2,7 +2,7 @@ import { getLocale } from "@/lib/locale-server";
 import { localizePath } from "@/lib/i18n";
 import { redirect } from "next/navigation";
 import { isAdminAuthed } from "@/lib/adminAuth";
-import { getProducts } from "@/lib/cms";
+import { getCategoryTree, getProducts } from "@/lib/cms";
 import { AdminShell } from "@/components/AdminShell";
 import { ProductEditor } from "@/components/ProductEditor";
 
@@ -15,7 +15,7 @@ export default async function AdminProductsPage() {
 
   return (
     <AdminShell>
-      <ProductEditor initialProducts={products} />
+      <ProductEditor initialProducts={products} categoryTree={await getCategoryTree()} />
     </AdminShell>
   );
 }

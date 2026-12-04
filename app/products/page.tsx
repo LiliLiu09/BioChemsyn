@@ -2,12 +2,12 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { ProductBrowser } from "@/components/ProductBrowser";
 import { PromotedProductLinks } from "@/components/PromotedProductLinks";
-import { getProducts, getSiteContent } from "@/lib/cms";
+import { getCategoryTree, getProducts, getSiteContent } from "@/lib/cms";
 import { isProductAvailable, localizeProduct, localizeSiteContent } from "@/lib/content-locale";
 import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
-import { CoreCategoryLinks } from "@/components/CoreCategoryLinks";
+import { CategoryTree } from "@/components/CategoryTree";
 import { categoryForProduct } from "@/lib/catalog-seo";
 import { productPagePath } from "@/lib/product-pagination";
 
@@ -36,9 +36,13 @@ export default async function ProductsPage() {
       <Header site={site} />
       <main className="main">
         <h1>{translate(locale, "科研试剂与糖化学产品", "Glycochemistry & Research Reagents")}</h1>
-        <CoreCategoryLinks locale={locale} />
-        <PromotedProductLinks products={rawProducts} locale={locale} />
-        <ProductBrowser products={products} />
+        <div className="catalog-layout">
+          <CategoryTree tree={await getCategoryTree()} products={products} locale={locale} />
+          <div className="catalog-content">
+            <PromotedProductLinks products={rawProducts} locale={locale} />
+            <ProductBrowser products={products} />
+          </div>
+        </div>
         <Footer site={site} />
       </main>
     </div>
