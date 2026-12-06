@@ -3035,7 +3035,8 @@ textarea.field {
 
 /* ---- Product category hierarchy ---- */
 .nav-item { position: static; display: inline-flex; }
-.nav-item > a { display: inline-block; }
+/* Keep the link above the menu panel's invisible hover bridge so clicks still reach it. */
+.nav-item > a { display: inline-block; position: relative; z-index: 21; }
 .mega-menu {
   position: absolute; left: 0; right: 0; top: 100%; z-index: 20;
   padding: 22px 0 26px;
