@@ -3051,6 +3051,8 @@ textarea.field {
 .has-mega:hover .mega-menu, .has-mega:focus-within .mega-menu {
   visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s;
 }
+/* After a click the menu stays closed until the pointer leaves, so it never covers the page just opened. */
+.has-mega.is-suppressed .mega-menu, .has-mega.is-suppressed:hover .mega-menu, .has-mega.is-suppressed:focus-within .mega-menu { visibility: hidden; opacity: 0; pointer-events: none; transition: none; }
 .mega-menu-inner {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 22px 28px;
   width: min(1360px, calc(100% - 40px)); margin: 0 auto;

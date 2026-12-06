@@ -10,8 +10,12 @@ import { nodeName } from "@/lib/category-tree";
 import { useCategoryTree } from "./CategoryTreeProvider";
 import type { SiteContent } from "@/lib/types";
 
+// Survives client-side navigation: the menu stays closed after a click until the pointer leaves it.
+let menuSuppressed = false;
+
 export function Header({ site }: { site: SiteContent }) {
   const { t, locale } = useLanguage();
+  const [menuClosed, setMenuClosed] = useState(menuSuppressed);
   const categoryTree = useCategoryTree();
   const [cartCount, setCartCount] = useState(0);
 
@@ -54,7 +58,16 @@ export function Header({ site }: { site: SiteContent }) {
           </Link>
           <nav className="nav" aria-label={t("主导航", "Main navigation")}>
             <Link href="/">{t("首页", "Home")}</Link>
-            <div className="nav-item has-mega">
+            <div
+              className={`nav-item has-mega${menuClosed ? " is-suppressed" : ""}`}
+              onClick={(event) => {
+                if (!(event.target as HTMLElement).closest("a")) return;
+                menuSuppressed = true;
+                setMenuClosed(true);
+                (document.activeElement as HTMLElement | null)?.blur();
+              }}
+              onMouseLeave={() => { menuSuppressed = false; setMenuClosed(false); }}
+            >
               <Link href="/products">{t("产品中心", "Products")}</Link>
               <div className="mega-menu">
                 <div className="mega-menu-inner">
