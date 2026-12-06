@@ -3046,8 +3046,8 @@ textarea.field {
   visibility: hidden; opacity: 0; pointer-events: none;
   transition: opacity 0.12s ease 0.25s, visibility 0s linear 0.37s;
 }
-/* Invisible bridge over the gap between the nav link and the panel. */
-.mega-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -56px; height: 56px; }
+/* Invisible bridge over the header padding between the nav link and the panel; it must stay within that gap so it never covers the link. */
+.mega-menu::before { content: ""; position: absolute; left: 0; right: 0; top: -16px; height: 16px; }
 .has-mega:hover .mega-menu, .has-mega:focus-within .mega-menu {
   visibility: visible; opacity: 1; pointer-events: auto; transition-delay: 0s;
 }
