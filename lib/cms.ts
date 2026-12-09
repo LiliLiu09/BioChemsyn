@@ -610,6 +610,20 @@ async function ensureCategoryTreeTable() {
   await dbQuery(`create table if not exists public.catalog_category_tree (
     id text primary key default 'main', tree jsonb not null default '[]'::jsonb, updated_at timestamptz not null default now()
   )`);
+  // Same protection as supabase/category-tree-migration.sql: the table must never be readable or writable
+  // through the public API. The role checks keep this working on a plain Postgres without Supabase roles.
+  await dbQuery("alter table public.catalog_category_tree enable row level security");
+  await dbQuery(`do $$ begin
+    if exists (select 1 from pg_roles where rolname = 'anon') then
+      revoke all on table public.catalog_category_tree from anon;
+    end if;
+    if exists (select 1 from pg_roles where rolname = 'authenticated') then
+      revoke all on table public.catalog_category_tree from authenticated;
+    end if;
+    if exists (select 1 from pg_roles where rolname = 'service_role') then
+      grant all on table public.catalog_category_tree to service_role;
+    end if;
+  end $$`);
 }
 
 async function loadCategoryTree(): Promise<CategoryGroup[]> {
